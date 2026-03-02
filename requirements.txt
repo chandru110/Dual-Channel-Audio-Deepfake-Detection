@@ -1,12 +1,16 @@
 torch==2.2.2
-torchaudio== 2.2.2
-torchinfo== 1.8.0
-torchvision== 0.17.2
+torchaudio==2.2.2
+torchvision==0.17.2
+torchinfo==1.8.0
 numpy==1.24.4
 scipy
 librosa
 matplotlib
 scikit-learn
-torchinfo
+soundfile
+asteroid
+fastapi
+uvicorn
+python-multipart
 puts==0.0.8
 

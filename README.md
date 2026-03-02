@@ -99,3 +99,90 @@ python metrics.py
 ```
 
 
+## ADSR-Aware Dual-Channel Pipeline (New)
+
+This repository now includes a standalone pipeline under `pipeline/` that follows the full ADSR-aware flow:
+
+- dataset standardization (`16kHz`, mono, wav)
+- preprocessing (normalize, trim silence, 3-second segmentation)
+- dual-channel feature extraction (direct + reverb spectral features and ADSR via Hilbert)
+- fusion-ready CNN + BiLSTM classifier
+- inference script
+
+### Label convention
+
+- `real = 0`
+- `fake = 1`
+
+### 1) Dataset standardization + metadata
+
+Use one `--dataset_spec` per source in format:
+`source_name|input_root|split|label`
+
+Example:
+
+```bash
+python -m pipeline.data_prep \
+  --dataset_spec "librispeech|data/raw/LibriSpeech|train|0" \
+  --dataset_spec "voxceleb|data/raw/VoxCeleb|test|0" \
+  --dataset_spec "asvspoof2019|data/raw/ASVspoof2019|train|1" \
+  --dataset_spec "asvspoof2021|data/raw/ASVspoof2021|test|1" \
+  --output_root data/processed \
+  --metadata_csv data/processed/metadata.csv
+```
+
+### 2) Train ADSR-aware model
+
+Input data root must contain paired files named `*_d.wav` and `*_r.wav`.
+
+```bash
+python -m pipeline.train_adsr_fusion \
+  --data_root data/processed/train \
+  --epochs 20 \
+  --batch_size 16 \
+  --fusion concat \
+  --save_path saved/adsr_fusion_best.pt
+```
+
+### 3) Inference
+
+```bash
+python -m pipeline.inference \
+  --checkpoint saved/adsr_fusion_best.pt \
+  --direct_audio sample_d.wav \
+  --reverb_audio sample_r.wav
+```
+
+Single mixed-audio mode (automatically runs DPTNet separation):
+
+```bash
+python -m pipeline.inference \
+  --checkpoint saved/adsr_fusion_best.pt \
+  --mixed_audio sample.wav \
+  --work_dir tmp/separation
+```
+
+### 4) Evaluate with AUC and EER
+
+```bash
+python -m pipeline.evaluate_adsr_fusion \
+  --checkpoint saved/adsr_fusion_best.pt \
+  --data_root data/processed/test \
+  --batch_size 8
+```
+
+### 5) FastAPI inference endpoint
+
+Start API:
+
+```bash
+uvicorn pipeline.api:app --host 0.0.0.0 --port 8000
+```
+
+Call API:
+
+```bash
+curl -X POST "http://localhost:8000/predict?threshold=0.5" \
+  -F "audio=@sample.wav"
+```
+
